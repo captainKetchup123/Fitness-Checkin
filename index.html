@@ -417,7 +417,7 @@ body.trainingPickerLocked{overflow:hidden!important;overscroll-behavior:none}
     <form id="weightForm" novalidate>
       <div class="weightInputs">
         <div class="weightField"><label for="weightDateBtn">日期</label><input id="weightDate" type="hidden"/><button id="weightDateBtn" class="dateDisplay" type="button" aria-haspopup="dialog" aria-controls="dateDialog"><span id="weightDateText">请选择日期</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17"/></svg></button></div>
-        <label class="weightField">体重（kg）<input id="weightAmount" type="number" inputmode="decimal" step="any" min="1" max="500" placeholder="例如 65.5" required/></label>
+        <label class="weightField">体重（kg）<input id="weightAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="例如 65.5" required/></label>
       </div>
       <button class="weightSave" type="submit">保存体重</button>
       <div id="weightError" class="weightError" role="status"></div>
@@ -431,7 +431,7 @@ body.trainingPickerLocked{overflow:hidden!important;overscroll-behavior:none}
   <form id="recordForm" class="recordForm" novalidate>
    <div class="recordField"><label for="recordDateBtn">日期</label><input type="hidden" id="recordDate"/><button id="recordDateBtn" type="button" class="dateDisplay"><span id="recordDateText">请选择日期</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17"/></svg></button></div>
    <label class="recordField">训练项目<select id="recordType" required></select></label>
-   <div class="recordInputs"><label class="recordField">重量（kg，可不填）<input id="recordWeight" type="number" inputmode="decimal" min="0" step="any"/></label><label class="recordField">次数<input id="recordReps" type="number" inputmode="numeric" min="1" step="1" required/></label></div>
+   <div class="recordInputs"><label class="recordField">重量（kg，可不填）<input id="recordWeight" type="text" inputmode="decimal" autocomplete="off"/></label><label class="recordField">次数<input id="recordReps" type="number" inputmode="numeric" min="1" step="1" required/></label></div>
    <button class="recordSave" type="submit">保存记录</button><div id="recordError" class="recordError" role="status"></div>
   </form>
  </div>
@@ -617,6 +617,19 @@ let entries={};
 try{let raw=JSON.parse(localStorage.getItem(KEY)||'{}');if(raw&&typeof raw==='object'&&!Array.isArray(raw)){for(const [d,v] of Object.entries(raw)){const item=normalEntry(v);if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&item)entries[d]=item;}}}catch(e){console.warn('读取记录失败',e)}
 try{localStorage.setItem(KEY,JSON.stringify(entries));saveTrainingIds()}catch(e){}
 let weights={};
+// Let the keyboard enter its regional separator before validation.
+function kgText(field){
+ const raw=field.value.trim().replace(/[,，．]/g,'.');
+ if(!raw)return '';
+ return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)?raw:'NaN';
+}
+document.addEventListener('input',e=>{
+ const field=e.target;
+ if(e.isComposing||!field.matches('input[inputmode="decimal"]')||! /[,，．]/.test(field.value))return;
+ const {selectionStart,selectionEnd}=field;
+ field.value=field.value.replace(/[,，．]/g,'.');
+ if(selectionStart!==null)field.setSelectionRange(selectionStart,selectionEnd);
+});
 function roundWeight(x){return Math.round((Number(x)+Number.EPSILON)*10)/10}
 function validWeight(x){const n=Number(x);return x!==null&&x!==''&&Number.isFinite(n)&&n>=1&&n<=500&&Math.round(n*10)===n*10}
 function cleanWeights(obj){const out={};if(!obj||typeof obj!=='object'||Array.isArray(obj))return out;for(const [d,v] of Object.entries(obj)){if(/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d+'T00:00:00'))&&validWeight(v))out[d]=Number(v)}return out}
@@ -831,7 +844,7 @@ function renderWeights(){
    if(editing)return;
    editing=true;ignoreClick=true;clearPress();collapse();
    wt.replaceChildren();
-   const field=document.createElement('input');field.className='weightInlineInput';field.type='number';field.step='any';field.min='1';field.max='500';field.inputMode='decimal';field.value=String(value);field.setAttribute('aria-label',date+' 的体重 kg');
+   const field=document.createElement('input');field.className='weightInlineInput';field.type='text';field.inputMode='decimal';field.value=String(value);field.setAttribute('aria-label',date+' 的体重 kg');
    const unit=document.createTextNode(' kg');
    wt.append(field,unit);
    const tip=document.createElement('div');tip.className='weightInlineHint';tip.hidden=true;info.append(tip);
@@ -839,7 +852,7 @@ function renderWeights(){
    const finish=(save=true)=>{
     if(ended)return;
     if(!save){ended=true;renderWeights();return;}
-    const raw=field.value.trim().replace(',','.');const inputNumber=Number(raw);const next=roundWeight(inputNumber);
+    const raw=kgText(field);const inputNumber=Number(raw);const next=roundWeight(inputNumber);
     if(!raw||!Number.isFinite(inputNumber)||inputNumber<1||inputNumber>500){tip.hidden=false;tip.textContent='请输入 1–500 kg 的有效体重';field.focus();return}
     if(next!==value){
      const updated={...weights,[date]:next};
@@ -1002,7 +1015,7 @@ activeDateInput='weightDate';setWeightDate(todayKey());activeDateInput='recordDa
   animateSave(document.querySelector('#weightForm .weightSave'));
   if(saving)return;
   const date=document.getElementById('weightDate').value;
-  const raw=input.value.trim().replace(',','.');
+  const raw=kgText(input);
   const inputNumber=Number(raw);
   const value=roundWeight(inputNumber);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){
@@ -1073,7 +1086,7 @@ const recordForm=document.getElementById('recordForm');
 recordForm.addEventListener('submit',e=>{
  e.preventDefault();animateSave(recordForm.querySelector('.recordSave'));
  const date=document.getElementById('recordDate').value,sel=document.getElementById('recordType'),name=sel.selectedOptions[0]?.textContent;
- const rawWeight=document.getElementById('recordWeight').value.trim().replace(',','.'),rawReps=document.getElementById('recordReps').value.trim();
+ const rawWeight=kgText(document.getElementById('recordWeight')),rawReps=document.getElementById('recordReps').value.trim();
  const weight=rawWeight===''?null:roundWeight(rawWeight),reps=Number(rawReps);const error=document.getElementById('recordError');
  if(!validRecordDate(date)||!name||!sel.value){error.textContent='请选择日期和训练项目';return}
  if(rawWeight!==''&&(!Number.isFinite(Number(rawWeight))||Number(rawWeight)<0||Number(rawWeight)>500)){error.textContent='重量请输入 0–500 kg 的数字';return}
@@ -1158,13 +1171,13 @@ function renderRecords(){
    dateBtn.append(dateText,dateIcon);dateWrap.append(dateTitle,date,dateBtn);front.append(dateWrap);
    dateBtn.onclick=()=>openDatePicker('recordEditDate');
    const type=makeField('训练项目',document.createElement('select'));recordOptionList(type,r.trainingId,r.name);
-   const weight=makeField('重量（kg）',document.createElement('input'));weight.type='number';weight.step='any';weight.min='0';weight.value=r.weight===null?'':String(r.weight);weight.placeholder='自重';
+   const weight=makeField('重量（kg）',document.createElement('input'));weight.type='text';weight.inputMode='decimal';weight.value=r.weight===null?'':String(r.weight);weight.placeholder='自重';
    const reps=makeField('次数',document.createElement('input'));reps.type='number';reps.step='1';reps.min='1';reps.value=String(r.reps);
    let finished=false;
    const finish=(save=true)=>{
     if(finished)return;
     if(!save){finished=true;if(!document.getElementById('dateDialog').hidden)closeDatePicker();renderRecords();return}
-    const wr=weight.value.trim().replace(',','.'),n=Number(reps.value),w=wr===''?null:roundWeight(wr);
+    const wr=kgText(weight),n=Number(reps.value),w=wr===''?null:roundWeight(wr);
     if(!validRecordDate(date.value)||!type.value||!Number.isInteger(n)||n<1||n>100000||(wr!==''&&(!Number.isFinite(Number(wr))||Number(wr)<0||Number(wr)>500))){alert('请检查日期、重量和次数是否有效');return}
     const name=type.selectedOptions[0].textContent;
     const updated={...workoutRecords,[id]:{date:date.value,name,trainingId:type.value,weight:w,reps:n}};
@@ -1875,7 +1888,7 @@ function readPending(){const empty=()=>({dates:{},weights:{},records:{},theme:fa
 function storePending(){localStorage.setItem(pendingKey,JSON.stringify(pending))}
 const copy=obj=>JSON.parse(JSON.stringify(obj));
 let baseline=copy(entries);let weightBaseline=copy(weights);let recordBaseline=copy(workoutRecords);
-const APP_VERSION='v110'; // 每次发布新版本时更新这里
+const APP_VERSION='v111'; // 每次发布新版本时更新这里
 function display(message,stamp=false){status.textContent=message;if(stamp)time.textContent='最近成功同步：'+new Date().toLocaleString('zh-CN')+' · '+APP_VERSION}
 function setCloudUI(logged){$('loginBtn').hidden=logged;$('logoutBtn').hidden=!logged;$('syncBtn').hidden=!logged}
 function markChanges(kind){
